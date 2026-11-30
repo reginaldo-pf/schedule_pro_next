@@ -441,8 +441,11 @@ export function ScheduleBuilderClient({
     );
   };
 
-  const saveCurrentClassSchedule = async (unitsToSave = classUnits) => {
-    if (!selectedClassId) return;
+  const saveCurrentClassSchedule = async (
+    unitsToSave = classUnits,
+    silent = false
+  ): Promise<boolean> => {
+    if (!selectedClassId) return false;
     startLoading();
     try {
       const assignedPayload = unitsToSave
@@ -468,7 +471,9 @@ export function ScheduleBuilderClient({
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        showToast(data.message || "Grade salva com sucesso!", "success");
+        if (!silent) {
+          showToast(data.message || "Grade salva com sucesso!", "success");
+        }
 
         // Update local savedEntries cache so cross-class collisions stay in sync
         const classMap = new Map(classes.map((c) => [c.id, c.name]));
@@ -499,12 +504,17 @@ export function ScheduleBuilderClient({
           ),
           ...newRecords,
         ]);
-        router.refresh();
+        if (!silent) {
+          router.refresh();
+        }
+        return true;
       } else {
         showToast(data.message || "Erro ao salvar grade.", "danger");
+        return false;
       }
     } catch {
       showToast("Erro de conexão ao salvar grade.", "danger");
+      return false;
     } finally {
       stopLoading();
     }
@@ -527,7 +537,26 @@ export function ScheduleBuilderClient({
     await saveCurrentClassSchedule(cleared);
   };
 
+  const hasUnsavedClassChanges = () => {
+    if (!selectedClassId) return false;
+    const baseline = buildUnitsForClass(selectedClassId, savedEntries);
+    if (baseline.length !== classUnits.length) return true;
+    return classUnits.some((u, idx) => {
+      const b = baseline[idx];
+      return (
+        u.assigned !== b.assigned ||
+        u.day !== b.day ||
+        u.period_id !== b.period_id ||
+        u.is_locked !== b.is_locked
+      );
+    });
+  };
+
   const runSolverGeneration = async (targetClassIds: number[]) => {
+    if (hasUnsavedClassChanges()) {
+      const saved = await saveCurrentClassSchedule(classUnits, true);
+      if (!saved) return;
+    }
     startLoading();
     setGenerationErrors([]);
     try {

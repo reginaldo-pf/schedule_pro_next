@@ -1,5 +1,10 @@
 import { prisma } from "../prisma";
-import { ACTIVE_RUN_STATUSES, DAY_SHORT_LABELS, DAY_WEIGHTS } from "./collision-engine";
+import {
+  ACTIVE_RUN_STATUSES,
+  DAY_LABELS,
+  DAY_SHORT_LABELS,
+  DAY_WEIGHTS,
+} from "./collision-engine";
 import { PlanService } from "../services/access-control";
 import {
   doDateRangesOverlap,
@@ -531,6 +536,7 @@ export class ScheduleSolver {
       periodPosMap.set(Number(p.id), sIdx * 100 + inShiftIdx);
     }
 
+    const periodNameMap = new Map(periods.map((p) => [Number(p.id), p.name]));
     const slots: SolverSlot[] = [];
     for (const day of days) {
       for (const p of periods) {
@@ -762,12 +768,20 @@ export class ScheduleSolver {
         if (fixedSlot && !isSlotForbidden(unit, fixedSlot)) {
           validSlotsByUnit.set(unit.key, [fixedSlot]);
         } else {
+          const [fixedDay, fixedPeriodIdStr] = unit.fixed_slot_key.split("_");
+          const fixedDayLabel =
+            DAY_LABELS[fixedDay] || DAY_SHORT_LABELS[fixedDay] || fixedDay;
+          const fixedPeriodName =
+            periodNameMap.get(Number(fixedPeriodIdStr)) || fixedPeriodIdStr;
+          const fixedSlotLabel = fixedPeriodName
+            ? `${fixedDayLabel} - ${fixedPeriodName}`
+            : fixedDayLabel;
           unallocatedErrors.push({
             code: "FIXED_SLOT_UNAVAILABLE",
             unit: unit.key,
             lesson_id: unit.lesson_id,
             title: `Horário fixo indisponível: ${unit.subject_name}`,
-            message: `O horário fixo da aula de ${unit.subject_name} (${unit.fixed_slot_key}) ficou indisponível.`,
+            message: `O horário fixo da aula de ${unit.subject_name} (${fixedSlotLabel}) ficou indisponível.`,
           });
           validSlotsByUnit.set(unit.key, []);
         }
@@ -1200,8 +1214,10 @@ export class ScheduleSolver {
       return score;
     };
 
-    // Step 1: Assign fixed / locked units first
-    const fixedUnits = units.filter((u) => u.fixed_slot_key);
+    // Step 1: Assign fixed / locked units first (explicitly locked units take priority)
+    const fixedUnits = units
+      .filter((u) => u.fixed_slot_key)
+      .sort((a, b) => (a.is_locked === b.is_locked ? 0 : a.is_locked ? -1 : 1));
     const dynamicUnits = units.filter((u) => !u.fixed_slot_key);
 
     for (const u of fixedUnits) {

@@ -1,0 +1,77 @@
+Eixo / Base,Componente Curricular,Código,Carga Horária Total,Créditos,Ano / Semestre,Nível
+Base Nacional Comum,ARTES I,ART I,40,1,1° Ano,Médio
+Base Nacional Comum,ARTES II,ART II,40,1,2° Ano,Médio
+Base Nacional Comum,ARTES III,ART III,40,1,3° Ano,Médio
+Base Nacional Comum,EDUCAÇÃO FÍSICA INICIAL,EFI,40,1,1° Ano,Médio
+Base Nacional Comum,EDUCAÇÃO FÍSICA II,EF II,40,1,2° Ano,Médio
+Base Nacional Comum,EDUCAÇÃO FÍSICA III,EF III,40,1,3° Ano,Médio
+Base Nacional Comum,LÍNGUA PORTUGUESA I,LPI,80,2,1° Ano,Médio
+Base Nacional Comum,LÍNGUA PORTUGUESA II,LP II,80,2,2° Ano,Médio
+Base Nacional Comum,LÍNGUA PORTUGUESA III,LP III,120,3,3° Ano,Médio
+Base Nacional Comum,LÍNGUA INGLESA I,LII,40,1,2° Ano,Médio
+Base Nacional Comum,LÍNGUA INGLESA II,LI II,40,1,3° Ano,Médio
+Base Nacional Comum,MATEMÁTICA I,MAT I,120,3,1° Ano,Médio
+Base Nacional Comum,MATEMÁTICA II,MAT II,80,2,2° Ano,Médio
+Base Nacional Comum,MATEMÁTICA III,MAT III,80,2,3° Ano,Médio
+Base Nacional Comum,FÍSICA I,FIS I,40,1,1° Ano,Médio
+Base Nacional Comum,FÍSICA II,FIS I (no original),80,2,2° Ano,Médio
+Base Nacional Comum,FÍSICA III,FIS III,40,1,3° Ano,Médio
+Base Nacional Comum,BIOLOGIA I,BIO I,40,1,1° Ano,Médio
+Base Nacional Comum,BIOLOGIA II,BIO II,40,1,2° Ano,Médio
+Base Nacional Comum,BIOLOGIA III,BIO III,80,2,3° Ano,Médio
+Base Nacional Comum,QUÍMICA I,QUI I,40,1,1° Ano,Médio
+Base Nacional Comum,QUÍMICA II,QUI II,80,2,2° Ano,Médio
+Base Nacional Comum,QUÍMICA III,QUI III,40,1,3° Ano,Médio
+Base Nacional Comum,FILOSOFIA I,FIL I,40,1,1° Ano,Médio
+Base Nacional Comum,FILOSOFIA II,FIL II,40,1,2° Ano,Médio
+Base Nacional Comum,FILOSOFIA III,FIL III,40,1,3° Ano,Médio
+Base Nacional Comum,HISTÓRIA I,HIS I,40,1,1° Ano,Médio
+Base Nacional Comum,HISTÓRIA II,HIS II,40,1,2° Ano,Médio
+Base Nacional Comum,HISTÓRIA III,HIS III,40,1,3° Ano,Médio
+Base Nacional Comum,GEOGRAFIA I,GEO I,40,1,1° Ano,Médio
+Base Nacional Comum,GEOGRAFIA II,GEO II,40,1,2° Ano,Médio
+Base Nacional Comum,GEOGRAFIA III,GEO III,40,1,3° Ano,Médio
+Base Nacional Comum,SOCIOLOGIA I,SOC I,40,1,1° Ano,Médio
+Base Nacional Comum,SOCIOLOGIA II,SOC II,40,1,2° Ano,Médio
+Base Nacional Comum,SOCIOLOGIA III,SOC III,40,1,3° Ano,Médio
+Base Diversificada,INTRODUÇÃO À AGROPECUÁRIA E PROJETO DE VIDA,IA,40,1,1° Ano,Médio
+Base Diversificada,LÍNGUA ESPANHOLA,LE,40,1,1° Ano,Médio
+Base Diversificada,EMPREENDEDORISMO,EMP,40,1,2° Ano,Médio
+Base Diversificada,PROJETO INTEGRADOR,PI,40,1,2° Ano,Médio
+Base Técnica,"FORRAGICULTURA, ALIMENTOS E ALIMENTAÇÃO ANIMAL",FAA,80,2,1º Ano,Médio
+Base Técnica,CIÊNCIAS DO SOLO,CS,80,2,1º Ano,Médio
+Base Técnica,APICULTURA E MELIPONICULTURA,AM,80,2,1º Ano,Médio
+Base Técnica,ADMINISTRAÇÃO RURAL,AR,40,1,1º Ano,Médio
+Base Técnica,CONTROLE DE QUALIDADE,CQ,40,1,1º Ano,Médio
+Base Técnica,MECANIZAÇÃO AGRÍCOLA,MA,80,02,2º Ano,MÉDIO INTEGRADO
+Base Técnica,OLERICULTURA,OLE,80,2,2º Ano,Médio
+Base Técnica,PRODUÇÃO DE RUMINANTES,PR,80,02,2º Ano,MÉDIO INTEGRADO
+Base Técnica,AGROINDÚSTRIA,AI,80,2,2º Ano,Médio
+Base Técnica,CULTURAS ANUAIS,CA,80,2,2º Ano,Médio
+Base Técnica,EXTENSÃO RURAL,ER,40,1,2º Ano,Médio
+Base Técnica,TOPOGRAFIA,TOP,80,2,3º Semestre,MÉDIO INTEGRADO
+Base Técnica,IRRIGAÇÃO E DRENAGEM,ID,80,2,3° Semestre,MÉDIO INTEGRADO
+Base Técnica,PRODUÇÃO DE NÃO RUMINANTES,PNR,80,2,3º Ano,Médio
+Base Técnica,FRUTICULTURA,FRU,80,2,3º Ano,Médio
+Base Técnica,AGROECOLOGIA,AGR,40,1,3º Ano,Médio
+Optativas,INFORMÁTICA BÁSICA,AGR (no original),40,1,Optativa,Médio
+Optativas,OLIMPÍADA BRASILEIRA DE ASTRONOMIA,OBA,40,1,Optativa,Médio
+Optativas,OLÍMPIADA BRASILEIRA DE FÍSICA - NÍVEL I,OBF-I,40,1,Optativa,Médio
+Optativas,OLÍMPIADA BRASILEIRA DE FÍSICA - NÍVEL II,OBF-II,40,1,Optativa,Médio
+Optativas,OLÍMPIADA BRASILEIRA DE FÍSICA - NÍVEL III,OBF-III,40,1,Optativa,Médio
+Optativas,OLÍMPIADA BRASILEIRA DE FÍSICA - EXPERIMENTAL,OBF-EXP,40,1,Optativa,Médio
+Optativas,ATUALIDADES,ATU,40,1,Optativa,Médio
+Optativas,MATEMÁTICA BÁSICA I,MATB-I,40,1,Optativa,Médio
+Optativas,MATEMÁTICA BÁSICA II,MATB-II,40,1,Optativa,Médio
+Optativas,MATEMÁTICA PARA OLIMPÍADAS,MATPO,40,1,Optativa,Médio
+Optativas,OFICINA DE REDAÇÃO,ORED,40,1,Optativa,Médio
+Optativas,VOLEIBOL MISTO,VOL,40,1,Optativa,Médio
+Optativas,LIBRAS,LIB,40,1,Optativa,Médio
+Optativas,NUTRIÇÃO ANIMAL BÁSICA,NAB,40,1,Optativa,Médio
+Optativas,FORMULAÇÃO DE RAÇÕES,FR,40,1,Optativa,Médio
+Optativas,PRODUÇÃO DE GALINHA CAIPIRA,PGC,40,1,Optativa,Médio
+Optativas,COOPERATIVISMO E ASSOCIATIVISMO,COOP,40,1,Optativa,Médio
+Optativas,SISTEMAS DE PRODUÇÃO ANIMAL NO SEMIÁRIDO,SPA,40,1,Optativa,Médio
+Optativas,TOPICOS ESPECIAIS EM FISIOLOGIA ANIMAL,TFA,40,1,Optativa,Médio
+Optativas,PRODUÇÃO DE OVINOS E CAPRINOS NO SEMIÁRIDO BRASILEIRO,POC,40,1,Optativa,Médio
+Optativas,BIOCLIMATOLOGIA APLICADA ÀS INSTALAÇÕES DE ANIMAIS DE PRODUÇÃO,BIO,40,1,Optativa,Médio
