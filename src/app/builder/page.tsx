@@ -140,6 +140,7 @@ export default async function ScheduleBuilderPage({
     min_lessons_day: t.min_lessons_day,
     max_lessons_level: t.max_lessons_level,
     max_lessons_group: t.max_lessons_group,
+    displacement: t.displacement,
     reduce_days: t.reduce_days,
     reduce_windows: t.reduce_windows,
   }));

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { useUI } from "@/components/ui/UIProvider";
+import { AvailabilityMatrixModal } from "@/components/availability/AvailabilityMatrixModal";
 import {
   doDateRangesOverlap,
   doGroupListsOverlap,
@@ -97,8 +97,11 @@ export function ScheduleBuilderClient({
   initialClassId: number | null;
   subscriptionValid: boolean;
 }) {
-  const router = useRouter();
-  const { startLoading, stopLoading, showToast, confirmAction } = useUI();
+  const { isLoading, startLoading, stopLoading, showToast, confirmAction } =
+    useUI();
+
+  const [isSyncing, setIsSyncing] = useState(false);
+  const isBusy = isLoading || isSyncing;
 
   const defaultGroup = initialGroupId || 0;
   const defaultClass = initialClassId || 0;
@@ -106,9 +109,17 @@ export function ScheduleBuilderClient({
   const [selectedGroupId, setSelectedGroupId] = useState<number>(defaultGroup);
   const [selectedClassId, setSelectedClassId] = useState<number>(defaultClass);
 
-  // Master state of all saved/current entries across the project so switching classes reflects everything!
+  // Master state of all saved/current entries & dynamic constraints across the project
   const [savedEntries, setSavedEntries] =
     useState<SavedEntryRecord[]>(initialSavedEntries);
+  const [teachersState, setTeachersState] =
+    useState<BuilderTeacher[]>(teachers);
+  const [teacherAvState, setTeacherAvState] =
+    useState<TeacherAvailabilityEntry[]>(baseTeacherAvailabilities);
+  const [roomAvState, setRoomAvState] =
+    useState<RoomAvailabilityEntry[]>(baseRoomAvailabilities);
+  const [classAvState, setClassAvState] =
+    useState<ClassAvailabilityEntry[]>(baseClassAvailabilities);
 
   // Build lesson units for the currently selected class
   const buildUnitsForClass = (
@@ -174,7 +185,68 @@ export function ScheduleBuilderClient({
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchClassIds, setBatchClassIds] = useState<number[]>([]);
 
+  // Course teachers quick-edit state
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [onlySelectedClassTeachers, setOnlySelectedClassTeachers] =
+    useState(false);
+  const [availModal, setAvailModal] = useState<{
+    open: boolean;
+    teacherId: number | null;
+    teacherName: string;
+  }>({ open: false, teacherId: null, teacherName: "" });
+  const [constraintsModal, setConstraintsModal] = useState<{
+    open: boolean;
+    teacherId: number | null;
+    teacherName: string;
+    min_lessons_day: number;
+    max_lessons_day: number;
+    max_lessons_level: number;
+    max_lessons_group: number;
+    displacement: string;
+    reduce_days: boolean;
+    reduce_windows: boolean;
+  }>({
+    open: false,
+    teacherId: null,
+    teacherName: "",
+    min_lessons_day: 1,
+    max_lessons_day: 5,
+    max_lessons_level: 2,
+    max_lessons_group: 2,
+    displacement: "NORMAL",
+    reduce_days: false,
+    reduce_windows: false,
+  });
+
+  const refreshBuilderState = async (
+    rebuildUnitsForClassId?: number
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch("/api/builder/state", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return false;
+      if (Array.isArray(data.teachers)) setTeachersState(data.teachers);
+      if (Array.isArray(data.teacherAvailabilities))
+        setTeacherAvState(data.teacherAvailabilities);
+      if (Array.isArray(data.roomAvailabilities))
+        setRoomAvState(data.roomAvailabilities);
+      if (Array.isArray(data.classAvailabilities))
+        setClassAvState(data.classAvailabilities);
+      if (Array.isArray(data.savedEntries)) {
+        setSavedEntries(data.savedEntries);
+        const targetClass = rebuildUnitsForClassId ?? selectedClassId;
+        if (targetClass) {
+          setClassUnits(buildUnitsForClass(targetClass, data.savedEntries));
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleSelectGroup = (gId: number) => {
+    if (isBusy) return;
     setSelectedGroupId(gId);
     const firstCls = classes.find((c) => c.group_id === gId);
     const nextClassId = firstCls ? firstCls.id : 0;
@@ -183,6 +255,7 @@ export function ScheduleBuilderClient({
   };
 
   const handleSelectClass = (cId: number) => {
+    if (isBusy) return;
     setSelectedClassId(cId);
     setClassUnits(buildUnitsForClass(cId, savedEntries));
   };
@@ -217,15 +290,15 @@ export function ScheduleBuilderClient({
 
     const tAvs: TeacherAvailabilityEntry[] =
       selectedGroupIds.length > 0
-        ? baseTeacherAvailabilities.filter((a) =>
+        ? teacherAvState.filter((a) =>
             doDateRangesOverlap(selectedRange, {
               start_date: a.valid_from ?? null,
               end_date: a.valid_until ?? null,
             })
           )
-        : [...baseTeacherAvailabilities];
-    const rAvs: RoomAvailabilityEntry[] = [...baseRoomAvailabilities];
-    const cAvs: ClassAvailabilityEntry[] = [...baseClassAvailabilities];
+        : [...teacherAvState];
+    const rAvs: RoomAvailabilityEntry[] = [...roomAvState];
+    const cAvs: ClassAvailabilityEntry[] = [...classAvState];
 
     const otherClassEntries = savedEntries.filter(
       (e) => e.school_class_id !== selectedClassId
@@ -280,9 +353,9 @@ export function ScheduleBuilderClient({
       effectiveClassAvs: cAvs,
     };
   }, [
-    baseTeacherAvailabilities,
-    baseRoomAvailabilities,
-    baseClassAvailabilities,
+    teacherAvState,
+    roomAvState,
+    classAvState,
     savedEntries,
     selectedClassId,
     selectedGroupId,
@@ -333,10 +406,10 @@ export function ScheduleBuilderClient({
     return computePedagogicalWarnings({
       allUnitsInView: classUnits,
       periods,
-      teachers,
+      teachers: teachersState,
       teacherAvailabilities: effectiveTeacherAvs,
     });
-  }, [selectedClassId, classUnits, periods, teachers, effectiveTeacherAvs]);
+  }, [selectedClassId, classUnits, periods, teachersState, effectiveTeacherAvs]);
 
   const unscheduledUnits = classUnits.filter((u) => !u.assigned);
   const selectedClassObj = classes.find((c) => c.id === selectedClassId);
@@ -369,7 +442,7 @@ export function ScheduleBuilderClient({
 
   const handleDropOnSlot = (dayCode: string | null, periodId: number | null) => {
     setDragTarget(null);
-    if (!draggedUnit) return;
+    if (isBusy || !draggedUnit) return;
 
     if (dayCode === null || periodId === null) {
       // Unassign back to sidebar
@@ -422,6 +495,7 @@ export function ScheduleBuilderClient({
   };
 
   const toggleLock = (unit: BuilderLessonUnit) => {
+    if (isBusy) return;
     setClassUnits((prev) =>
       prev.map((u) =>
         u.id === unit.id && u.index === unit.index
@@ -432,6 +506,7 @@ export function ScheduleBuilderClient({
   };
 
   const unassignUnit = (unit: BuilderLessonUnit) => {
+    if (isBusy) return;
     setClassUnits((prev) =>
       prev.map((u) =>
         u.id === unit.id && u.index === unit.index
@@ -445,7 +520,8 @@ export function ScheduleBuilderClient({
     unitsToSave = classUnits,
     silent = false
   ): Promise<boolean> => {
-    if (!selectedClassId) return false;
+    if (!selectedClassId || isBusy) return false;
+    setIsSyncing(true);
     startLoading();
     try {
       const assignedPayload = unitsToSave
@@ -472,40 +548,38 @@ export function ScheduleBuilderClient({
       const data = await res.json();
       if (res.ok && data.ok) {
         if (!silent) {
+          await refreshBuilderState(selectedClassId);
           showToast(data.message || "Grade salva com sucesso!", "success");
-        }
-
-        // Update local savedEntries cache so cross-class collisions stay in sync
-        const classMap = new Map(classes.map((c) => [c.id, c.name]));
-        const newRecords: SavedEntryRecord[] = [];
-        for (const u of unitsToSave) {
-          if (!u.assigned || !u.day || !u.period_id) continue;
-          for (const cId of u.class_ids) {
-            newRecords.push({
-              lesson_id: u.id,
-              lesson_index: u.index,
-              school_class_id: cId,
-              school_class_name: classMap.get(cId) || "",
-              period_id: u.period_id,
-              day_of_week: u.day,
-              is_locked: u.is_locked,
-              room_id: u.room_id,
-              teacher_ids: u.teacher_ids,
-            });
+        } else {
+          // Update local savedEntries cache so cross-class collisions stay in sync
+          const classMap = new Map(classes.map((c) => [c.id, c.name]));
+          const newRecords: SavedEntryRecord[] = [];
+          for (const u of unitsToSave) {
+            if (!u.assigned || !u.day || !u.period_id) continue;
+            for (const cId of u.class_ids) {
+              newRecords.push({
+                lesson_id: u.id,
+                lesson_index: u.index,
+                school_class_id: cId,
+                school_class_name: classMap.get(cId) || "",
+                period_id: u.period_id,
+                day_of_week: u.day,
+                is_locked: u.is_locked,
+                room_id: u.room_id,
+                teacher_ids: u.teacher_ids,
+              });
+            }
           }
-        }
 
-        const affectedLessonIds = new Set(unitsToSave.map((u) => u.id));
-        setSavedEntries((prev) => [
-          ...prev.filter(
-            (e) =>
-              e.school_class_id !== selectedClassId &&
-              !affectedLessonIds.has(e.lesson_id)
-          ),
-          ...newRecords,
-        ]);
-        if (!silent) {
-          router.refresh();
+          const affectedLessonIds = new Set(unitsToSave.map((u) => u.id));
+          setSavedEntries((prev) => [
+            ...prev.filter(
+              (e) =>
+                e.school_class_id !== selectedClassId &&
+                !affectedLessonIds.has(e.lesson_id)
+            ),
+            ...newRecords,
+          ]);
         }
         return true;
       } else {
@@ -517,6 +591,7 @@ export function ScheduleBuilderClient({
       return false;
     } finally {
       stopLoading();
+      setIsSyncing(false);
     }
   };
 
@@ -553,10 +628,12 @@ export function ScheduleBuilderClient({
   };
 
   const runSolverGeneration = async (targetClassIds: number[]) => {
+    if (isBusy) return;
     if (hasUnsavedClassChanges()) {
       const saved = await saveCurrentClassSchedule(classUnits, true);
       if (!saved) return;
     }
+    setIsSyncing(true);
     startLoading();
     setGenerationErrors([]);
     try {
@@ -574,32 +651,7 @@ export function ScheduleBuilderClient({
       }
 
       if (res.ok && data.ok) {
-        const classMap = new Map(classes.map((c) => [c.id, c.name]));
-        const generatedRecords: SavedEntryRecord[] = (data.entries || []).map(
-          (e: {
-            lesson_id: number;
-            lesson_index: number;
-            school_class_id: number;
-            period_id: number;
-            day_of_week: string;
-            is_locked: boolean;
-            room_id: number | null;
-            teacher_ids: number[];
-          }) => ({
-            lesson_id: e.lesson_id,
-            lesson_index: e.lesson_index,
-            school_class_id: e.school_class_id,
-            school_class_name: classMap.get(e.school_class_id) || "",
-            period_id: e.period_id,
-            day_of_week: e.day_of_week,
-            is_locked: e.is_locked || false,
-            room_id: e.room_id,
-            teacher_ids: e.teacher_ids || [],
-          })
-        );
-
-        setSavedEntries(generatedRecords);
-        setClassUnits(buildUnitsForClass(selectedClassId, generatedRecords));
+        await refreshBuilderState(selectedClassId);
 
         if (status === "PARTIAL") {
           showToast(
@@ -609,7 +661,6 @@ export function ScheduleBuilderClient({
         } else {
           showToast("Horários gerados automaticamente com sucesso!", "success");
         }
-        router.refresh();
       } else {
         showToast(
           status === "UNSATISFIABLE"
@@ -622,6 +673,7 @@ export function ScheduleBuilderClient({
       showToast("Erro ao se conectar com o servidor de geração.", "danger");
     } finally {
       stopLoading();
+      setIsSyncing(false);
     }
   };
 
@@ -648,6 +700,151 @@ export function ScheduleBuilderClient({
   const filteredClassesForDropdown = classes.filter(
     (c) => !selectedGroupId || c.group_id === selectedGroupId
   );
+
+  const activeCourseGroupId =
+    selectedClassObj?.group_id || selectedGroupId || 0;
+
+  const courseTeachers = useMemo(() => {
+    if (!activeCourseGroupId) return [];
+    const teacherMeta = new Map<
+      number,
+      { subjects: Set<string>; classes: Set<string>; inSelectedClass: boolean }
+    >();
+
+    for (const l of lessons) {
+      if (!l.class_groups.includes(activeCourseGroupId)) continue;
+      const touchesSelectedClass =
+        !!selectedClassId && l.class_ids.includes(selectedClassId);
+      for (const tId of l.teacher_ids) {
+        if (!teacherMeta.has(tId)) {
+          teacherMeta.set(tId, {
+            subjects: new Set(),
+            classes: new Set(),
+            inSelectedClass: false,
+          });
+        }
+        const entry = teacherMeta.get(tId)!;
+        entry.subjects.add(l.subject_name);
+        if (l.class_names) {
+          l.class_names.split(",").forEach((cn) => {
+            const trimmed = cn.trim();
+            if (trimmed) entry.classes.add(trimmed);
+          });
+        }
+        if (touchesSelectedClass) entry.inSelectedClass = true;
+      }
+    }
+
+    const searchLower = teacherSearch.trim().toLowerCase();
+    return teachersState
+      .filter((t) => teacherMeta.has(t.id))
+      .map((t) => {
+        const meta = teacherMeta.get(t.id)!;
+        const avRows = teacherAvState.filter((a) => a.teacher_id === t.id);
+        const unavailableCount = avRows.filter(
+          (a) => a.status === "UNAVAILABLE"
+        ).length;
+        const undesiredCount = avRows.filter(
+          (a) => a.status === "UNDESIRED"
+        ).length;
+        return {
+          ...t,
+          subjects: Array.from(meta.subjects).sort(),
+          classes: Array.from(meta.classes).sort(),
+          inSelectedClass: meta.inSelectedClass,
+          unavailableCount,
+          undesiredCount,
+        };
+      })
+      .filter((t) => {
+        if (onlySelectedClassTeachers && selectedClassId && !t.inSelectedClass) {
+          return false;
+        }
+        if (!searchLower) return true;
+        return (
+          t.name.toLowerCase().includes(searchLower) ||
+          t.subjects.some((s) => s.toLowerCase().includes(searchLower))
+        );
+      });
+  }, [
+    activeCourseGroupId,
+    lessons,
+    selectedClassId,
+    teachersState,
+    teacherAvState,
+    teacherSearch,
+    onlySelectedClassTeachers,
+  ]);
+
+  const openConstraintsModal = (t: BuilderTeacher) => {
+    if (isBusy) return;
+    setConstraintsModal({
+      open: true,
+      teacherId: t.id,
+      teacherName: t.name,
+      min_lessons_day: t.min_lessons_day,
+      max_lessons_day: t.max_lessons_day,
+      max_lessons_level: t.max_lessons_level,
+      max_lessons_group: t.max_lessons_group,
+      displacement: t.displacement || "NORMAL",
+      reduce_days: t.reduce_days,
+      reduce_windows: t.reduce_windows,
+    });
+  };
+
+  const handleSaveTeacherConstraints = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!constraintsModal.teacherId || isBusy) return;
+    setIsSyncing(true);
+    startLoading();
+    try {
+      const res = await fetch("/api/builder/state", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teacher_id: constraintsModal.teacherId,
+          group_id: activeCourseGroupId || null,
+          min_lessons_day: constraintsModal.min_lessons_day,
+          max_lessons_day: constraintsModal.max_lessons_day,
+          max_lessons_level: constraintsModal.max_lessons_level,
+          max_lessons_group: constraintsModal.max_lessons_group,
+          displacement: constraintsModal.displacement,
+          reduce_days: constraintsModal.reduce_days,
+          reduce_windows: constraintsModal.reduce_windows,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        await refreshBuilderState(selectedClassId);
+        setConstraintsModal((prev) => ({ ...prev, open: false }));
+        showToast(
+          data.message || "Restrições do docente atualizadas!",
+          "success"
+        );
+      } else {
+        showToast(
+          data.message || "Erro ao atualizar restrições do docente.",
+          "danger"
+        );
+      }
+    } catch {
+      showToast("Erro de conexão ao atualizar restrições.", "danger");
+    } finally {
+      stopLoading();
+      setIsSyncing(false);
+    }
+  };
+
+  const handleAvailabilitySaved = async () => {
+    setIsSyncing(true);
+    startLoading();
+    try {
+      await refreshBuilderState(selectedClassId);
+    } finally {
+      stopLoading();
+      setIsSyncing(false);
+    }
+  };
 
   return (
     <div>
@@ -822,8 +1019,11 @@ export function ScheduleBuilderClient({
                           backgroundColor: unit.subject_color,
                           color: "#ffffff",
                         }}
-                        draggable
-                        onDragStart={() => setDraggedUnit(unit)}
+                        draggable={!isBusy && canEditSelectedClass}
+                        onDragStart={() => {
+                          if (isBusy || !canEditSelectedClass) return;
+                          setDraggedUnit(unit);
+                        }}
                         onDragEnd={() => {
                           setDraggedUnit(null);
                           setDragTarget(null);
@@ -1119,10 +1319,11 @@ export function ScheduleBuilderClient({
                                           ? "2px dashed #ffc107"
                                           : "none",
                                       }}
-                                      draggable
-                                      onDragStart={() =>
-                                        setDraggedUnit(assigned)
-                                      }
+                                      draggable={!isBusy && canEditSelectedClass}
+                                      onDragStart={() => {
+                                        if (isBusy || !canEditSelectedClass) return;
+                                        setDraggedUnit(assigned);
+                                      }}
                                       onDragEnd={() => {
                                         setDraggedUnit(null);
                                         setDragTarget(null);
@@ -1201,6 +1402,400 @@ export function ScheduleBuilderClient({
           </div>
         </div>
       </div>
+
+      {/* Course Teachers Quick-Edit List */}
+      {activeCourseGroupId > 0 && (
+        <div className="card border-0 shadow-sm mt-4">
+          <div className="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <i className="bi bi-people-fill text-primary fs-5" />
+              <div>
+                <h6 className="mb-0 fw-bold">
+                  Professores Envolvidos no Curso
+                </h6>
+                <small className="text-muted">
+                  Altere rapidamente a disponibilidade ou restrições dos
+                  docentes sem sair da grade
+                </small>
+              </div>
+              <span className="badge bg-primary-subtle text-primary rounded-pill ms-1">
+                {courseTeachers.length}
+              </span>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              {selectedClassId > 0 && (
+                <div className="form-check form-switch mb-0 me-2">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="chk_only_class_teachers"
+                    checked={onlySelectedClassTeachers}
+                    onChange={(e) =>
+                      setOnlySelectedClassTeachers(e.target.checked)
+                    }
+                  />
+                  <label
+                    className="form-check-label small"
+                    htmlFor="chk_only_class_teachers"
+                  >
+                    Apenas turma atual
+                  </label>
+                </div>
+              )}
+              <div className="input-group input-group-sm" style={{ width: 240 }}>
+                <span className="input-group-text bg-light border-end-0">
+                  <i className="bi bi-search text-muted" />
+                </span>
+                <input
+                  type="text"
+                  className="form-control border-start-0"
+                  placeholder="Filtrar professor ou disciplina..."
+                  value={teacherSearch}
+                  onChange={(e) => setTeacherSearch(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="table-light small text-uppercase text-muted">
+                <tr>
+                  <th className="ps-3">Professor</th>
+                  <th>Disciplinas no Curso</th>
+                  <th>Restrições</th>
+                  <th>Disponibilidade</th>
+                  <th className="text-end pe-3">Ações Rápidas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {courseTeachers.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="text-center py-4 text-muted small"
+                    >
+                      Nenhum professor encontrado para os filtros selecionados.
+                    </td>
+                  </tr>
+                ) : (
+                  courseTeachers.map((t) => (
+                    <tr key={t.id}>
+                      <td className="ps-3">
+                        <div className="fw-semibold">{t.name}</div>
+                        {t.inSelectedClass && (
+                          <span
+                            className="badge bg-info-subtle text-info-emphasis"
+                            style={{ fontSize: "0.7rem" }}
+                          >
+                            Na turma atual
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="d-flex flex-wrap gap-1">
+                          {t.subjects.map((sub) => (
+                            <span
+                              key={sub}
+                              className="badge bg-light text-dark border fw-normal"
+                            >
+                              {sub}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="small">
+                        <div className="text-dark">
+                          {t.min_lessons_day}–{t.max_lessons_day} aulas/dia
+                          {" • "}Máx. {t.max_lessons_group}/curso
+                          {" • "}Máx. {t.max_lessons_level}/nível
+                        </div>
+                        <div className="d-flex flex-wrap gap-1 mt-1">
+                          {t.reduce_days && (
+                            <span className="badge bg-secondary-subtle text-secondary-emphasis">
+                              Reduzir dias
+                            </span>
+                          )}
+                          {t.reduce_windows && (
+                            <span className="badge bg-secondary-subtle text-secondary-emphasis">
+                              Evitar janelas
+                            </span>
+                          )}
+                          {t.displacement === "NAO_PERMITIDO" && (
+                            <span className="badge bg-warning-subtle text-warning-emphasis">
+                              Sem deslocamento
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="small">
+                        {t.unavailableCount === 0 && t.undesiredCount === 0 ? (
+                          <span className="badge bg-success-subtle text-success-emphasis">
+                            Totalmente disponível
+                          </span>
+                        ) : (
+                          <div className="d-flex flex-wrap gap-1">
+                            {t.unavailableCount > 0 && (
+                              <span className="badge bg-danger-subtle text-danger-emphasis">
+                                {t.unavailableCount} bloqueado(s)
+                              </span>
+                            )}
+                            {t.undesiredCount > 0 && (
+                              <span className="badge bg-warning-subtle text-warning-emphasis">
+                                {t.undesiredCount} indesejado(s)
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-end pe-3">
+                        <div className="btn-group btn-group-sm">
+                          <button
+                            type="button"
+                            className="btn btn-outline-primary"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setAvailModal({
+                                open: true,
+                                teacherId: t.id,
+                                teacherName: t.name,
+                              })
+                            }
+                            title="Editar disponibilidade de horários"
+                          >
+                            <i className="bi bi-calendar-check me-1" />
+                            Disponibilidade
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline-secondary"
+                            disabled={isBusy}
+                            onClick={() => openConstraintsModal(t)}
+                            title="Editar restrições do professor"
+                          >
+                            <i className="bi bi-sliders me-1" />
+                            Restrições
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Teacher Availability Matrix Modal */}
+      <AvailabilityMatrixModal
+        open={availModal.open}
+        entityType="teacher"
+        entityId={availModal.teacherId}
+        entityName={availModal.teacherName}
+        onClose={() =>
+          setAvailModal({ open: false, teacherId: null, teacherName: "" })
+        }
+        onSaved={handleAvailabilitySaved}
+      />
+
+      {/* Teacher Constraints Modal */}
+      {constraintsModal.open && (
+        <>
+          <div
+            className="modal-backdrop fade show"
+            style={{ zIndex: 1055 }}
+            onClick={() =>
+              !isBusy &&
+              setConstraintsModal((prev) => ({ ...prev, open: false }))
+            }
+          />
+          <div
+            className="modal fade show d-block"
+            tabIndex={-1}
+            style={{ zIndex: 1060 }}
+          >
+            <div className="modal-dialog modal-lg modal-dialog-centered">
+              <form
+                onSubmit={handleSaveTeacherConstraints}
+                className="modal-content border-0 shadow-lg"
+              >
+                <div className="modal-header bg-dark text-white p-3 border-0">
+                  <h5 className="modal-title fw-bold d-flex align-items-center gap-2">
+                    <i className="bi bi-sliders text-info" />
+                    <span>
+                      Restrições do Docente: {constraintsModal.teacherName}
+                    </span>
+                  </h5>
+                  <button
+                    type="button"
+                    className="btn-close btn-close-white"
+                    disabled={isBusy}
+                    onClick={() =>
+                      setConstraintsModal((prev) => ({ ...prev, open: false }))
+                    }
+                  />
+                </div>
+                <div className="modal-body p-4">
+                  <div className="row g-3">
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Mín. Aulas / Dia
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={constraintsModal.min_lessons_day}
+                        onChange={(e) =>
+                          setConstraintsModal((prev) => ({
+                            ...prev,
+                            min_lessons_day: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Máx. Aulas / Dia
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={constraintsModal.max_lessons_day}
+                        onChange={(e) =>
+                          setConstraintsModal((prev) => ({
+                            ...prev,
+                            max_lessons_day: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Máx. Aulas / Nível
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={constraintsModal.max_lessons_level}
+                        onChange={(e) =>
+                          setConstraintsModal((prev) => ({
+                            ...prev,
+                            max_lessons_level: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Máx. Aulas / Curso
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={constraintsModal.max_lessons_group}
+                        onChange={(e) =>
+                          setConstraintsModal((prev) => ({
+                            ...prev,
+                            max_lessons_group: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold">
+                        Deslocamento
+                      </label>
+                      <select
+                        className="form-select"
+                        value={constraintsModal.displacement}
+                        onChange={(e) =>
+                          setConstraintsModal((prev) => ({
+                            ...prev,
+                            displacement: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="NORMAL">Normal</option>
+                        <option value="LENTO">Lento</option>
+                        <option value="MUITO_LENTO">Muito Lento</option>
+                        <option value="NAO_PERMITIDO">Não Permitido</option>
+                      </select>
+                    </div>
+                    <div className="col-md-8 d-flex flex-wrap align-items-end gap-4 pb-1">
+                      <div className="form-check form-switch">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          id="chk_builder_reduce_days"
+                          checked={constraintsModal.reduce_days}
+                          onChange={(e) =>
+                            setConstraintsModal((prev) => ({
+                              ...prev,
+                              reduce_days: e.target.checked,
+                            }))
+                          }
+                        />
+                        <label
+                          className="form-check-label small"
+                          htmlFor="chk_builder_reduce_days"
+                        >
+                          Reduzir dias na escola
+                        </label>
+                      </div>
+                      <div className="form-check form-switch">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          id="chk_builder_reduce_windows"
+                          checked={constraintsModal.reduce_windows}
+                          onChange={(e) =>
+                            setConstraintsModal((prev) => ({
+                              ...prev,
+                              reduce_windows: e.target.checked,
+                            }))
+                          }
+                        />
+                        <label
+                          className="form-check-label small"
+                          htmlFor="chk_builder_reduce_windows"
+                        >
+                          Evitar janelas
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer border-0 p-3 pt-0">
+                  <button
+                    type="button"
+                    className="btn btn-light px-4"
+                    disabled={isBusy}
+                    onClick={() =>
+                      setConstraintsModal((prev) => ({ ...prev, open: false }))
+                    }
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary px-4 fw-bold"
+                    disabled={isBusy}
+                  >
+                    <i className="bi bi-check-lg me-1" />
+                    Salvar Restrições
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Batch Generate Modal */}
       {batchModalOpen && (

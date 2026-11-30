@@ -72,6 +72,7 @@ export interface BuilderTeacher {
   min_lessons_day: number;
   max_lessons_level: number;
   max_lessons_group: number;
+  displacement?: string;
   reduce_days: boolean;
   reduce_windows: boolean;
 }
