@@ -114,6 +114,7 @@ export function ScheduleBuilderClient({
     useState<SavedEntryRecord[]>(initialSavedEntries);
   const [teachersState, setTeachersState] =
     useState<BuilderTeacher[]>(teachers);
+  const [lessonsState, setLessonsState] = useState(lessons);
   const [teacherAvState, setTeacherAvState] =
     useState<TeacherAvailabilityEntry[]>(baseTeacherAvailabilities);
   const [roomAvState, setRoomAvState] =
@@ -124,10 +125,11 @@ export function ScheduleBuilderClient({
   // Build lesson units for the currently selected class
   const buildUnitsForClass = (
     classId: number,
-    entriesList: SavedEntryRecord[]
+    entriesList: SavedEntryRecord[],
+    lessonsList = lessonsState
   ): BuilderLessonUnit[] => {
     if (!classId) return [];
-    const relevantLessons = lessons.filter((l) =>
+    const relevantLessons = lessonsList.filter((l) =>
       l.class_ids.includes(classId)
     );
     const units: BuilderLessonUnit[] = [];
@@ -218,6 +220,34 @@ export function ScheduleBuilderClient({
     reduce_windows: false,
   });
 
+  // Course lessons quick-edit state
+  const [lessonSearch, setLessonSearch] = useState("");
+  const [onlySelectedClassLessons, setOnlySelectedClassLessons] =
+    useState(true);
+  const [lessonModal, setLessonModal] = useState<{
+    open: boolean;
+    lessonId: number | null;
+    subjectName: string;
+    subtitle: string;
+    number_of_lessons: number;
+    max_lessons_per_day: number;
+    max_days_of_lessons: number;
+    grouping_type: string;
+    allow_consecutive_days: boolean;
+    room_id: string;
+  }>({
+    open: false,
+    lessonId: null,
+    subjectName: "",
+    subtitle: "",
+    number_of_lessons: 2,
+    max_lessons_per_day: 2,
+    max_days_of_lessons: 5,
+    grouping_type: "INDIFERENTE",
+    allow_consecutive_days: false,
+    room_id: "",
+  });
+
   const refreshBuilderState = async (
     rebuildUnitsForClassId?: number
   ): Promise<boolean> => {
@@ -225,7 +255,11 @@ export function ScheduleBuilderClient({
       const res = await fetch("/api/builder/state", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.ok) return false;
+      const nextLessons = Array.isArray(data.lessons)
+        ? data.lessons
+        : lessonsState;
       if (Array.isArray(data.teachers)) setTeachersState(data.teachers);
+      if (Array.isArray(data.lessons)) setLessonsState(data.lessons);
       if (Array.isArray(data.teacherAvailabilities))
         setTeacherAvState(data.teacherAvailabilities);
       if (Array.isArray(data.roomAvailabilities))
@@ -236,7 +270,9 @@ export function ScheduleBuilderClient({
         setSavedEntries(data.savedEntries);
         const targetClass = rebuildUnitsForClassId ?? selectedClassId;
         if (targetClass) {
-          setClassUnits(buildUnitsForClass(targetClass, data.savedEntries));
+          setClassUnits(
+            buildUnitsForClass(targetClass, data.savedEntries, nextLessons)
+          );
         }
       }
       return true;
@@ -711,7 +747,7 @@ export function ScheduleBuilderClient({
       { subjects: Set<string>; classes: Set<string>; inSelectedClass: boolean }
     >();
 
-    for (const l of lessons) {
+    for (const l of lessonsState) {
       if (!l.class_groups.includes(activeCourseGroupId)) continue;
       const touchesSelectedClass =
         !!selectedClassId && l.class_ids.includes(selectedClassId);
@@ -768,13 +804,111 @@ export function ScheduleBuilderClient({
       });
   }, [
     activeCourseGroupId,
-    lessons,
+    lessonsState,
     selectedClassId,
     teachersState,
     teacherAvState,
     teacherSearch,
     onlySelectedClassTeachers,
   ]);
+
+  const GROUPING_LABELS: Record<string, string> = {
+    INDIFERENTE: "Indiferente",
+    DUPLAS: "Aulas Duplas",
+    SEPARADAS: "Aulas Separadas",
+    SEQUENCIA: "Em Sequência",
+  };
+
+  const roomNameMap = useMemo(
+    () => new Map(rooms.map((r) => [r.id, r.name])),
+    [rooms]
+  );
+
+  const courseLessons = useMemo(() => {
+    if (!activeCourseGroupId) return [];
+    const searchLower = lessonSearch.trim().toLowerCase();
+    return lessonsState
+      .filter((l) => {
+        if (!l.class_groups.includes(activeCourseGroupId)) return false;
+        if (
+          onlySelectedClassLessons &&
+          selectedClassId &&
+          !l.class_ids.includes(selectedClassId)
+        ) {
+          return false;
+        }
+        if (!searchLower) return true;
+        return (
+          l.subject_name.toLowerCase().includes(searchLower) ||
+          l.teacher_names.toLowerCase().includes(searchLower) ||
+          l.class_names.toLowerCase().includes(searchLower)
+        );
+      })
+      .sort((a, b) => a.subject_name.localeCompare(b.subject_name));
+  }, [
+    activeCourseGroupId,
+    lessonsState,
+    selectedClassId,
+    onlySelectedClassLessons,
+    lessonSearch,
+  ]);
+
+  const openLessonModal = (l: (typeof lessonsState)[number]) => {
+    if (isBusy) return;
+    setLessonModal({
+      open: true,
+      lessonId: l.id,
+      subjectName: l.subject_name,
+      subtitle: `${l.class_names}${l.teacher_names ? ` • Prof: ${l.teacher_names}` : ""}`,
+      number_of_lessons: l.number_of_lessons,
+      max_lessons_per_day: l.max_lessons_per_day,
+      max_days_of_lessons: l.max_days_of_lessons,
+      grouping_type: l.grouping_type,
+      allow_consecutive_days: l.allow_consecutive_days,
+      room_id: l.room_id ? String(l.room_id) : "",
+    });
+  };
+
+  const handleSaveLessonRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lessonModal.lessonId || isBusy) return;
+    setIsSyncing(true);
+    startLoading();
+    try {
+      const res = await fetch("/api/builder/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lesson_id: lessonModal.lessonId,
+          number_of_lessons: lessonModal.number_of_lessons,
+          max_lessons_per_day: lessonModal.max_lessons_per_day,
+          max_days_of_lessons: lessonModal.max_days_of_lessons,
+          grouping_type: lessonModal.grouping_type,
+          allow_consecutive_days: lessonModal.allow_consecutive_days,
+          room_id: lessonModal.room_id ? Number(lessonModal.room_id) : null,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        await refreshBuilderState(selectedClassId);
+        setLessonModal((prev) => ({ ...prev, open: false }));
+        showToast(
+          data.message || "Regras da disciplina atualizadas!",
+          "success"
+        );
+      } else {
+        showToast(
+          data.message || "Erro ao atualizar regras da disciplina.",
+          "danger"
+        );
+      }
+    } catch {
+      showToast("Erro de conexão ao atualizar disciplina.", "danger");
+    } finally {
+      stopLoading();
+      setIsSyncing(false);
+    }
+  };
 
   const openConstraintsModal = (t: BuilderTeacher) => {
     if (isBusy) return;
@@ -1586,6 +1720,343 @@ export function ScheduleBuilderClient({
             </table>
           </div>
         </div>
+      )}
+
+      {/* Course Lessons / Disciplines Quick-Edit List */}
+      {activeCourseGroupId > 0 && (
+        <div className="card border-0 shadow-sm mt-4">
+          <div className="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <i className="bi bi-journal-bookmark-fill text-primary fs-5" />
+              <div>
+                <h6 className="mb-0 fw-bold">
+                  Disciplinas / Aulas do Curso
+                </h6>
+                <small className="text-muted">
+                  Ajuste rapidamente tempos semanais, agrupamento, sala e regras
+                  das disciplinas sem sair da grade
+                </small>
+              </div>
+              <span className="badge bg-primary-subtle text-primary rounded-pill ms-1">
+                {courseLessons.length}
+              </span>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              {selectedClassId > 0 && (
+                <div className="form-check form-switch mb-0 me-2">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="chk_only_class_lessons"
+                    checked={onlySelectedClassLessons}
+                    onChange={(e) =>
+                      setOnlySelectedClassLessons(e.target.checked)
+                    }
+                  />
+                  <label
+                    className="form-check-label small"
+                    htmlFor="chk_only_class_lessons"
+                  >
+                    Apenas turma atual
+                  </label>
+                </div>
+              )}
+              <div className="input-group input-group-sm" style={{ width: 250 }}>
+                <span className="input-group-text bg-light border-end-0">
+                  <i className="bi bi-search text-muted" />
+                </span>
+                <input
+                  type="text"
+                  className="form-control border-start-0"
+                  placeholder="Filtrar disciplina, prof ou turma..."
+                  value={lessonSearch}
+                  onChange={(e) => setLessonSearch(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="table-light small text-uppercase text-muted">
+                <tr>
+                  <th className="ps-3">Disciplina</th>
+                  <th>Turma(s) & Professor(es)</th>
+                  <th>Sala</th>
+                  <th>Regras de Alocação</th>
+                  <th className="text-end pe-3">Ações Rápidas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {courseLessons.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="text-center py-4 text-muted small"
+                    >
+                      Nenhuma disciplina encontrada para os filtros selecionados.
+                    </td>
+                  </tr>
+                ) : (
+                  courseLessons.map((l) => (
+                    <tr key={l.id}>
+                      <td className="ps-3">
+                        <div className="d-flex align-items-center gap-2">
+                          <span
+                            className="rounded-circle d-inline-block flex-shrink-0"
+                            style={{
+                              width: 10,
+                              height: 10,
+                              backgroundColor: l.subject_color,
+                            }}
+                          />
+                          <span className="fw-semibold">{l.subject_name}</span>
+                        </div>
+                      </td>
+                      <td className="small">
+                        <div className="fw-medium text-dark">
+                          {l.class_names || "—"}
+                        </div>
+                        <div className="text-muted">
+                          {l.teacher_names || "Sem professor"}
+                        </div>
+                      </td>
+                      <td className="small">
+                        {l.room_id ? (
+                          <span className="badge bg-light text-dark border fw-normal">
+                            {roomNameMap.get(l.room_id) || `Sala #${l.room_id}`}
+                          </span>
+                        ) : (
+                          <span className="text-muted">Automática</span>
+                        )}
+                      </td>
+                      <td className="small">
+                        <div className="text-dark">
+                          <strong>{l.number_of_lessons}</strong> aula(s)/sem
+                          {" • "}Máx. {l.max_lessons_per_day}/dia
+                          {" • "}Máx. {l.max_days_of_lessons} dia(s)
+                        </div>
+                        <div className="d-flex flex-wrap gap-1 mt-1">
+                          <span className="badge bg-secondary-subtle text-secondary-emphasis">
+                            {GROUPING_LABELS[l.grouping_type] || l.grouping_type}
+                          </span>
+                          {l.allow_consecutive_days ? (
+                            <span className="badge bg-info-subtle text-info-emphasis">
+                              Dias consecutivos: Sim
+                            </span>
+                          ) : (
+                            <span className="badge bg-light text-muted border">
+                              Dias consecutivos: Não
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="text-end pe-3">
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm"
+                          disabled={isBusy || !canEditSelectedClass}
+                          onClick={() => openLessonModal(l)}
+                          title="Ajustar regras da disciplina"
+                        >
+                          <i className="bi bi-sliders me-1" />
+                          Ajustar Regras
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Lesson Rules Modal */}
+      {lessonModal.open && (
+        <>
+          <div
+            className="modal-backdrop fade show"
+            style={{ zIndex: 1055 }}
+            onClick={() =>
+              !isBusy && setLessonModal((prev) => ({ ...prev, open: false }))
+            }
+          />
+          <div
+            className="modal fade show d-block"
+            tabIndex={-1}
+            style={{ zIndex: 1060 }}
+          >
+            <div className="modal-dialog modal-lg modal-dialog-centered">
+              <form
+                onSubmit={handleSaveLessonRules}
+                className="modal-content border-0 shadow-lg"
+              >
+                <div className="modal-header bg-dark text-white p-3 border-0">
+                  <div>
+                    <h5 className="modal-title fw-bold d-flex align-items-center gap-2">
+                      <i className="bi bi-journal-bookmark-fill text-info" />
+                      <span>Ajustar Disciplina: {lessonModal.subjectName}</span>
+                    </h5>
+                    {lessonModal.subtitle && (
+                      <small className="opacity-75">
+                        {lessonModal.subtitle}
+                      </small>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close btn-close-white"
+                    disabled={isBusy}
+                    onClick={() =>
+                      setLessonModal((prev) => ({ ...prev, open: false }))
+                    }
+                  />
+                </div>
+                <div className="modal-body p-4">
+                  <div className="row g-3">
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Aulas / Semana
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={lessonModal.number_of_lessons}
+                        onChange={(e) =>
+                          setLessonModal((prev) => ({
+                            ...prev,
+                            number_of_lessons: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Máx. Aulas / Dia
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={lessonModal.max_lessons_per_day}
+                        onChange={(e) =>
+                          setLessonModal((prev) => ({
+                            ...prev,
+                            max_lessons_per_day: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Máx. Dias / Semana
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        value={lessonModal.max_days_of_lessons}
+                        onChange={(e) =>
+                          setLessonModal((prev) => ({
+                            ...prev,
+                            max_days_of_lessons: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold">
+                        Agrupamento
+                      </label>
+                      <select
+                        className="form-select"
+                        value={lessonModal.grouping_type}
+                        onChange={(e) =>
+                          setLessonModal((prev) => ({
+                            ...prev,
+                            grouping_type: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="INDIFERENTE">Indiferente</option>
+                        <option value="DUPLAS">Aulas Duplas</option>
+                        <option value="SEPARADAS">Aulas Separadas</option>
+                        <option value="SEQUENCIA">Aulas em Sequência</option>
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold">
+                        Sala Específica (Opcional)
+                      </label>
+                      <select
+                        className="form-select"
+                        value={lessonModal.room_id}
+                        onChange={(e) =>
+                          setLessonModal((prev) => ({
+                            ...prev,
+                            room_id: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">Automática / Padrão</option>
+                        {rooms.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-6 d-flex align-items-end pb-1">
+                      <div className="form-check form-switch">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          id="chk_builder_consec_days"
+                          checked={lessonModal.allow_consecutive_days}
+                          onChange={(e) =>
+                            setLessonModal((prev) => ({
+                              ...prev,
+                              allow_consecutive_days: e.target.checked,
+                            }))
+                          }
+                        />
+                        <label
+                          className="form-check-label small"
+                          htmlFor="chk_builder_consec_days"
+                        >
+                          Permitir aulas em dias consecutivos
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer border-0 p-3 pt-0">
+                  <button
+                    type="button"
+                    className="btn btn-light px-4"
+                    disabled={isBusy}
+                    onClick={() =>
+                      setLessonModal((prev) => ({ ...prev, open: false }))
+                    }
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary px-4 fw-bold"
+                    disabled={isBusy}
+                  >
+                    <i className="bi bi-check-lg me-1" />
+                    Salvar Regras
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
       )}
 
       {/* Teacher Availability Matrix Modal */}

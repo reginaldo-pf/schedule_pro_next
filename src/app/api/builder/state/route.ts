@@ -16,11 +16,30 @@ export async function GET() {
       );
     }
 
-    const [teachers, teacherAvs, roomAvs, classAvs, latestRun] =
+    const [teachers, lessons, teacherAvs, roomAvs, classAvs, latestRun] =
       await Promise.all([
         prisma.teachers_teacher.findMany({
           where: { project_id: project.id, active: true },
           orderBy: { name: "asc" },
+        }),
+        prisma.lessons_lesson.findMany({
+          where: {
+            project_id: project.id,
+            active: true,
+            subjects_subject: {
+              groups_group: { status: { not: "INACTIVE" } },
+            },
+          },
+          include: {
+            subjects_subject: true,
+            lessons_lesson_classes: {
+              include: { classes_schoolclass: true },
+            },
+            lessons_lesson_teachers: {
+              include: { teachers_teacher: true },
+            },
+          },
+          orderBy: { id: "asc" },
         }),
         prisma.availability_teacheravailability.findMany({
           where: { teachers_teacher: { project_id: project.id } },
@@ -66,6 +85,42 @@ export async function GET() {
         reduce_days: t.reduce_days,
         reduce_windows: t.reduce_windows,
       })),
+      lessons: lessons.map((l) => {
+        const classObjs = l.lessons_lesson_classes.map(
+          (lc) => lc.classes_schoolclass
+        );
+        const teacherObjs = l.lessons_lesson_teachers.map(
+          (lt) => lt.teachers_teacher
+        );
+        const effectiveRoomId = l.room_id
+          ? Number(l.room_id)
+          : l.subjects_subject?.room_id
+          ? Number(l.subjects_subject.room_id)
+          : null;
+
+        return {
+          id: Number(l.id),
+          number_of_lessons: l.number_of_lessons,
+          subject_id: Number(l.subject_id),
+          subject_name: l.subjects_subject.name,
+          subject_color: l.subjects_subject.color || "#1e293b",
+          room_id: effectiveRoomId,
+          class_ids: classObjs.map((c) => Number(c.id)),
+          class_names: classObjs.map((c) => c.name).join(", "),
+          class_groups: Array.from(
+            new Set(classObjs.map((c) => Number(c.group_id)))
+          ),
+          class_levels: Array.from(new Set(classObjs.map((c) => c.level))),
+          teacher_ids: teacherObjs.map((t) => Number(t.id)),
+          teacher_names: teacherObjs
+            .map((t) => t.short_name || t.name)
+            .join(", "),
+          max_lessons_per_day: l.max_lessons_per_day,
+          max_days_of_lessons: l.max_days_of_lessons,
+          allow_consecutive_days: l.allow_consecutive_days,
+          grouping_type: l.grouping_type,
+        };
+      }),
       teacherAvailabilities: teacherAvs.map((av) => ({
         teacher_id: Number(av.teacher_id),
         period_id: Number(av.period_id),
@@ -216,6 +271,121 @@ export async function PATCH(request: Request) {
       err instanceof Error
         ? err.message
         : "Erro ao atualizar restrições do docente.";
+    return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const user = await getCurrentUser();
+    const project = await getActiveProject(user);
+    if (!user || !project) {
+      return NextResponse.json(
+        { ok: false, message: "Selecione um projeto ativo." },
+        { status: 400 }
+      );
+    }
+
+    const body = await request.json();
+    const lessonId = Number(body.lesson_id);
+    if (!lessonId) {
+      return NextResponse.json(
+        { ok: false, message: "Aula/disciplina inválida." },
+        { status: 400 }
+      );
+    }
+
+    const existing = await prisma.lessons_lesson.findFirst({
+      where: { id: BigInt(lessonId), project_id: project.id },
+      include: {
+        subjects_subject: { select: { name: true } },
+        lessons_lesson_classes: {
+          include: { classes_schoolclass: { select: { group_id: true } } },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { ok: false, message: "Aula não encontrada neste projeto." },
+        { status: 404 }
+      );
+    }
+
+    const groupIds = existing.lessons_lesson_classes.map(
+      (lc) => lc.classes_schoolclass.group_id
+    );
+    if (
+      !AccessControlService.isProjectAdmin(user, project) &&
+      !(await AccessControlService.canManageGroupIds(user, project, groupIds))
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Você não tem permissão para alterar disciplinas deste curso.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const numberOfLessons = Math.max(1, Number(body.number_of_lessons ?? 1));
+    const maxLessonsPerDay = Math.max(
+      1,
+      Number(body.max_lessons_per_day ?? 2)
+    );
+    const maxDaysOfLessons = Math.max(
+      1,
+      Number(body.max_days_of_lessons ?? 5)
+    );
+    const allowedGroupings = new Set([
+      "INDIFERENTE",
+      "DUPLAS",
+      "SEPARADAS",
+      "SEQUENCIA",
+    ]);
+    const groupingType = allowedGroupings.has(body.grouping_type)
+      ? body.grouping_type
+      : "INDIFERENTE";
+
+    let roomId: bigint | null = null;
+    if (body.room_id !== null && body.room_id !== undefined && body.room_id !== "") {
+      const rId = BigInt(body.room_id);
+      const roomExists = await prisma.rooms_room.findFirst({
+        where: { id: rId, project_id: project.id },
+        select: { id: true },
+      });
+      if (!roomExists) {
+        return NextResponse.json(
+          { ok: false, message: "Sala selecionada não pertence ao projeto." },
+          { status: 400 }
+        );
+      }
+      roomId = rId;
+    }
+
+    const updated = await prisma.lessons_lesson.update({
+      where: { id: existing.id },
+      data: {
+        number_of_lessons: numberOfLessons,
+        max_lessons_per_day: maxLessonsPerDay,
+        max_days_of_lessons: maxDaysOfLessons,
+        grouping_type: groupingType,
+        allow_consecutive_days: Boolean(body.allow_consecutive_days),
+        room_id: roomId,
+        updated_at: new Date(),
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      id: Number(updated.id),
+      message: `Regras da disciplina ${existing.subjects_subject.name} atualizadas com sucesso.`,
+    });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Erro ao atualizar regras da disciplina.";
     return NextResponse.json({ ok: false, message }, { status: 400 });
   }
 }
