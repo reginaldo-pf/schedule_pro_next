@@ -46,6 +46,12 @@ function formatIsoToBr(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+function formatIsoToBrShort(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+}
+
 export function formatCourseValidity(lesson: TeacherRegisteredLesson): string {
   if (lesson.start_date && lesson.end_date) {
     return `${formatIsoToBr(lesson.start_date)} a ${formatIsoToBr(lesson.end_date)}`;
@@ -60,4 +66,20 @@ export function formatCourseValidity(lesson: TeacherRegisteredLesson): string {
     return `Período: ${lesson.academic_period}`;
   }
   return "Vigência não definida";
+}
+
+export function formatCompactCourseValidity(lesson: TeacherRegisteredLesson): string {
+  if (lesson.start_date && lesson.end_date) {
+    return `${formatIsoToBrShort(lesson.start_date)} - ${formatIsoToBrShort(lesson.end_date)}`;
+  }
+  if (lesson.start_date) {
+    return `Desde ${formatIsoToBrShort(lesson.start_date)}`;
+  }
+  if (lesson.end_date) {
+    return `Até ${formatIsoToBrShort(lesson.end_date)}`;
+  }
+  if (lesson.academic_period) {
+    return lesson.academic_period;
+  }
+  return "Sem vigência";
 }

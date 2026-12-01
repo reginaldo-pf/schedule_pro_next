@@ -368,33 +368,31 @@ export function GroupsClient({
       )}
 
       <div className="card border-0 shadow-sm">
-        <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
-          <div className="d-flex flex-wrap gap-2 align-items-center">
-            <select
-              className="form-select form-select-sm"
-              style={{ maxWidth: 210 }}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="ALL">Todos os Estados</option>
-              <option value="ACTIVE">Ativos (Publicado + Prévia)</option>
-              <option value="PUBLISHED">Somente Publicados</option>
-              <option value="PREVIEW">Somente Prévia</option>
-              <option value="INACTIVE">Somente Inativos</option>
-            </select>
+        <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap gap-2">
+          <select
+            className="form-select form-select-sm"
+            style={{ maxWidth: 220 }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">Todos os Estados</option>
+            <option value="ACTIVE">Ativos (Publicado + Prévia)</option>
+            <option value="PUBLISHED">Somente Publicados</option>
+            <option value="PREVIEW">Somente Prévia</option>
+            <option value="INACTIVE">Somente Inativos</option>
+          </select>
 
-            <div className="input-group input-group-sm" style={{ maxWidth: 280 }}>
-              <span className="input-group-text bg-light">
-                <i className="bi bi-search" />
-              </span>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Buscar curso ou período..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
+          <div className="input-group input-group-sm" style={{ maxWidth: 300 }}>
+            <span className="input-group-text bg-light">
+              <i className="bi bi-search" />
+            </span>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Buscar curso ou período..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </div>
         </div>
 

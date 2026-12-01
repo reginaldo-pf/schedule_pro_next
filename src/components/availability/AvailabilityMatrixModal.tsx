@@ -7,6 +7,7 @@ import {
   getNextTeacherAvailabilityStatus,
   getAvailabilityStatusMeta,
   formatCourseValidity,
+  formatCompactCourseValidity,
 } from "@/lib/schedule/availability-helpers";
 
 export interface AvailabilityCell {
@@ -234,7 +235,7 @@ export function AvailabilityMatrixModal({
                 <>
                   {entityType === "teacher" && (
                     <div className="row g-3 mb-3 align-items-end bg-light p-3 rounded-3 border">
-                      <div className="col-md-4">
+                      <div className="col-sm-6 col-md-3">
                         <label className="form-label small fw-bold mb-1">
                           Válido a partir de (Opcional)
                         </label>
@@ -245,7 +246,7 @@ export function AvailabilityMatrixModal({
                           onChange={(e) => setValidFrom(e.target.value)}
                         />
                       </div>
-                      <div className="col-md-4">
+                      <div className="col-sm-6 col-md-3">
                         <label className="form-label small fw-bold mb-1">
                           Válido até (Opcional)
                         </label>
@@ -256,17 +257,17 @@ export function AvailabilityMatrixModal({
                           onChange={(e) => setValidUntil(e.target.value)}
                         />
                       </div>
-                      <div className="col-md-4 d-flex flex-wrap gap-2 justify-content-md-end">
-                        <span className="badge bg-success-subtle text-success border border-success-subtle p-2">
+                      <div className="col-12 col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+                        <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-2">
                           Disponível
                         </span>
-                        <span className="badge bg-warning text-dark p-2">
+                        <span className="badge bg-warning text-dark px-2 py-2">
                           Indesejado
                         </span>
-                        <span className="badge bg-danger text-white p-2">
+                        <span className="badge bg-danger text-white px-2 py-2">
                           Indisponível
                         </span>
-                        <span className="badge bg-primary text-white p-2">
+                        <span className="badge bg-primary text-white px-2 py-2">
                           Aula
                         </span>
                       </div>
@@ -277,7 +278,7 @@ export function AvailabilityMatrixModal({
                     <table className="table table-bordered availability-table mb-0">
                       <thead className="table-light text-center">
                         <tr>
-                          <th style={{ width: 170 }}>Período / Horário</th>
+                          <th style={{ width: 125 }}>Período / Horário</th>
                           {days.map((d) => (
                             <th key={d.code}>
                               <div className="d-flex flex-column align-items-center gap-1 py-1">
@@ -373,16 +374,16 @@ export function AvailabilityMatrixModal({
                                               key={idx}
                                               className="availability-registered-lesson"
                                             >
-                                              <small className="fw-semibold">
+                                              <small className="fw-semibold text-truncate">
                                                 <i className="bi bi-journal-bookmark-fill me-1" />
                                                 {rl.subject_short_name} •{" "}
                                                 {rl.class_name}
                                               </small>
-                                              <small>
+                                              <small className="text-truncate">
+                                                {formatCompactCourseValidity(rl)}
                                                 {rl.course_name
-                                                  ? `${rl.course_name} • `
+                                                  ? ` • ${rl.course_name}`
                                                   : ""}
-                                                {formatCourseValidity(rl)}
                                               </small>
                                             </div>
                                           ))}

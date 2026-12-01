@@ -7,6 +7,7 @@ import {
   getNextTeacherAvailabilityStatus,
   getAvailabilityStatusMeta,
   formatCourseValidity,
+  formatCompactCourseValidity,
 } from "@/lib/schedule/availability-helpers";
 
 const SHIFT_LABELS: Record<string, string> = {
@@ -216,7 +217,7 @@ export function TeacherPortalClient({
                 <table className="table table-bordered availability-table mb-0">
                   <thead className="table-light text-center">
                     <tr>
-                      <th style={{ width: 170 }}>Horário</th>
+                      <th style={{ width: 125 }}>Horário</th>
                       {days.map((d) => (
                         <th key={d.code}>{d.label}</th>
                       ))}
@@ -279,16 +280,16 @@ export function TeacherPortalClient({
                                           key={idx}
                                           className="availability-registered-lesson"
                                         >
-                                          <small className="fw-semibold">
+                                          <small className="fw-semibold text-truncate">
                                             <i className="bi bi-journal-bookmark-fill me-1" />
                                             {rl.subject_short_name} •{" "}
                                             {rl.class_name}
                                           </small>
-                                          <small>
+                                          <small className="text-truncate">
+                                            {formatCompactCourseValidity(rl)}
                                             {rl.course_name
-                                              ? `${rl.course_name} • `
+                                              ? ` • ${rl.course_name}`
                                               : ""}
-                                            {formatCourseValidity(rl)}
                                           </small>
                                         </div>
                                       ))}

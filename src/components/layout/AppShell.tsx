@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useUI } from "../ui/UIProvider";
+import pkg from "../../../package.json";
 
 export interface BreadcrumbItem {
   label: string;
@@ -175,7 +176,8 @@ export function AppShell({
                   </span>
                   <select
                     className="form-select form-select-sm border-light-subtle fw-medium"
-                    style={{ maxWidth: 165 }}
+                    style={{ width: "auto", minWidth: 185, maxWidth: 280 }}
+                    title={activeProject?.name || "Selecionar projeto"}
                     value={activeProject?.id || ""}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -276,7 +278,12 @@ export function AppShell({
             <span className="brand-logo-mini fw-bold text-white d-none">
               SP
             </span>
-            <span className="brand-text text-white">Gerenciador de Horários</span>
+            <span className="brand-icon d-flex align-items-center justify-content-center rounded-2 bg-primary bg-opacity-25 text-info flex-shrink-0">
+              <i className="bi bi-calendar2-week" />
+            </span>
+            <span className="brand-text text-white">
+              Gerenciador de Horários
+            </span>
           </Link>
         </div>
 
@@ -493,34 +500,49 @@ export function AppShell({
           </nav>
         </div>
 
-        {subscription && (
-          <div className="sidebar-footer">
-            <div className="small text-secondary mb-2">
-              Plano:{" "}
-              <strong className="text-white">{subscription.plan.name}</strong>
-            </div>
-            {!user.is_superuser && (
-              <>
-                <div className="progress mb-2" style={{ height: 5 }}>
+        <div className="sidebar-footer">
+          {subscription && (
+            <div className="mb-2">
+              <div className="small text-secondary mb-1">
+                Plano:{" "}
+                <strong className="text-white">{subscription.plan.name}</strong>
+              </div>
+              {!user.is_superuser && (
+                <>
+                  <div className="progress mb-1" style={{ height: 5 }}>
+                    <div
+                      className="progress-bar"
+                      style={{ width: `${usagePercentage}%` }}
+                    />
+                  </div>
                   <div
-                    className="progress-bar"
-                    style={{ width: `${usagePercentage}%` }}
-                  />
-                </div>
-                <div
-                  className="d-flex justify-content-between text-secondary"
-                  style={{ fontSize: "0.7rem" }}
-                >
-                  <span>
-                    {subscription.activeClassesCount}/
-                    {subscription.plan.maxClasses} turmas
-                  </span>
-                  <span>{usagePercentage}%</span>
-                </div>
-              </>
-            )}
+                    className="d-flex justify-content-between text-secondary"
+                    style={{ fontSize: "0.7rem" }}
+                  >
+                    <span>
+                      {subscription.activeClassesCount}/
+                      {subscription.plan.maxClasses} turmas
+                    </span>
+                    <span>{usagePercentage}%</span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <div
+            className={`sidebar-version d-flex align-items-center justify-content-between text-secondary ${
+              subscription ? "pt-2 border-top border-secondary border-opacity-25" : ""
+            }`}
+          >
+            <span style={{ fontSize: "0.72rem" }}>Schedule Pro</span>
+            <span
+              className="badge bg-white bg-opacity-10 text-light fw-medium"
+              style={{ fontSize: "0.68rem" }}
+            >
+              v{pkg.version}
+            </span>
           </div>
-        )}
+        </div>
       </aside>
 
       {/* Main Content */}
