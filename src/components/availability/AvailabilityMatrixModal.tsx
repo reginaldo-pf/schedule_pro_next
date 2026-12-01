@@ -196,7 +196,7 @@ export function AvailabilityMatrixModal({
         tabIndex={-1}
         style={{ zIndex: 1060 }}
       >
-        <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
           <div className="modal-content border-0 shadow-lg">
             <div className="modal-header bg-light border-bottom py-3 px-4">
               <div className="d-flex align-items-center gap-2">
@@ -278,7 +278,7 @@ export function AvailabilityMatrixModal({
                     <table className="table table-bordered availability-table mb-0">
                       <thead className="table-light text-center">
                         <tr>
-                          <th style={{ width: 125 }}>Período / Horário</th>
+                          <th style={{ width: 110 }}>Período / Horário</th>
                           {days.map((d) => (
                             <th key={d.code}>
                               <div className="d-flex flex-column align-items-center gap-1 py-1">

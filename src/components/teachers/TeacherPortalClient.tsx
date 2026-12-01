@@ -217,7 +217,7 @@ export function TeacherPortalClient({
                 <table className="table table-bordered availability-table mb-0">
                   <thead className="table-light text-center">
                     <tr>
-                      <th style={{ width: 125 }}>Horário</th>
+                      <th style={{ width: 110 }}>Horário</th>
                       {days.map((d) => (
                         <th key={d.code}>{d.label}</th>
                       ))}

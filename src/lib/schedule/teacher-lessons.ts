@@ -28,7 +28,7 @@ export async function getTeacherRegisteredLessonsMap(
     where: {
       run_id: latestRun.id,
       classes_schoolclass: {
-        groups_group: { status: { not: "INACTIVE" } },
+        groups_group: { status: "PUBLISHED" },
       },
       OR: [
         { teacher_id: teacherId },
