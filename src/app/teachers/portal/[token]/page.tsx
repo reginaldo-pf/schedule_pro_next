@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma, formatTime, formatDateISO } from "@/lib/prisma";
 import { verifyPortalToken } from "@/lib/auth";
 import { getActiveProjectDaysList } from "@/lib/schedule/report-builder";
+import { getTeacherRegisteredLessonsMap } from "@/lib/schedule/teacher-lessons";
 import { TeacherPortalClient } from "@/components/teachers/TeacherPortalClient";
 
 export default async function TeacherPortalPage({
@@ -71,9 +72,12 @@ export default async function TeacherPortalPage({
     orderBy: [{ start_time: "asc" }, { order: "asc" }],
   });
 
-  const availabilities = await prisma.availability_teacheravailability.findMany({
-    where: { teacher_id: teacher.id },
-  });
+  const [availabilities, registeredLessonsMap] = await Promise.all([
+    prisma.availability_teacheravailability.findMany({
+      where: { teacher_id: teacher.id },
+    }),
+    getTeacherRegisteredLessonsMap(project.id, teacher.id),
+  ]);
 
   const statusMap: Record<string, string> = {};
   let validFrom = "";
@@ -111,6 +115,7 @@ export default async function TeacherPortalPage({
       initialStatusMap={statusMap}
       initialValidFrom={validFrom}
       initialValidUntil={validUntil}
+      registeredLessonsMap={registeredLessonsMap}
     />
   );
 }

@@ -95,7 +95,7 @@ export interface TeacherAvailabilityEntry {
   teacher_id: number;
   period_id: number;
   day_of_week: string;
-  status: string; // UNAVAILABLE | UNDESIRED
+  status: string; // UNAVAILABLE | UNDESIRED | LESSON
   reason?: string;
   occupied_lesson_id?: number;
   occupied_class_name?: string;
@@ -244,13 +244,17 @@ export function evaluateSlotCompatibility({
         a.teacher_id === tId &&
         a.period_id === periodId &&
         a.day_of_week === day &&
-        a.status === "UNAVAILABLE" &&
+        (a.status === "UNAVAILABLE" || a.status === "LESSON") &&
         a.occupied_lesson_id !== lesson.id
     );
     if (tAv) {
       return {
         type: "blocked",
-        reason: tAv.reason || "Professor indisponível",
+        reason:
+          tAv.reason ||
+          (tAv.status === "LESSON"
+            ? "Professor em aula neste horário"
+            : "Professor indisponível"),
       };
     }
 

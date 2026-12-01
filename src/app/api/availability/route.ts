@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma, formatTime, formatDateISO } from "@/lib/prisma";
 import { getCurrentUser, getActiveProject } from "@/lib/auth";
 import { getActiveProjectDaysList } from "@/lib/schedule/report-builder";
+import { getTeacherRegisteredLessonsMap } from "@/lib/schedule/teacher-lessons";
+import type { TeacherRegisteredLesson } from "@/lib/schedule/availability-helpers";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -54,11 +56,16 @@ export async function GET(request: Request) {
   const statusMap: Record<string, string> = {};
   let validFrom = "";
   let validUntil = "";
+  let registeredLessonsMap: Record<string, TeacherRegisteredLesson[]> = {};
 
   if (type === "teacher") {
-    const rows = await prisma.availability_teacheravailability.findMany({
-      where: { teacher_id: entityId },
-    });
+    const [rows, lessonsMap] = await Promise.all([
+      prisma.availability_teacheravailability.findMany({
+        where: { teacher_id: entityId },
+      }),
+      getTeacherRegisteredLessonsMap(project.id, entityId),
+    ]);
+    registeredLessonsMap = lessonsMap;
     for (const r of rows) {
       statusMap[`${Number(r.period_id)}_${r.day_of_week}`] = r.status;
       if (!validFrom && r.valid_from) validFrom = formatDateISO(r.valid_from);
@@ -89,6 +96,7 @@ export async function GET(request: Request) {
     statusMap,
     validFrom,
     validUntil,
+    registeredLessonsMap,
   });
 }
 

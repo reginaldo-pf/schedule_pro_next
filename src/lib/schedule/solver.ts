@@ -262,7 +262,7 @@ export class ScheduleValidationService {
       prisma.availability_teacheravailability.findMany({
         where: {
           teachers_teacher: { project_id: projectId },
-          status: "UNAVAILABLE",
+          status: { in: ["UNAVAILABLE", "LESSON"] },
         },
       }),
       prisma.availability_roomavailability.findMany({
@@ -695,7 +695,7 @@ export class ScheduleSolver {
         start_date: toIsoDateStr(av.valid_from),
         end_date: toIsoDateStr(av.valid_until),
       };
-      if (av.status === "UNAVAILABLE") {
+      if (av.status === "UNAVAILABLE" || av.status === "LESSON") {
         const list = teacherUnavailable.get(k) || [];
         list.push(range);
         teacherUnavailable.set(k, list);

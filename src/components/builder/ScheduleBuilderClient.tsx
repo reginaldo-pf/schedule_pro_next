@@ -778,7 +778,7 @@ export function ScheduleBuilderClient({
         const meta = teacherMeta.get(t.id)!;
         const avRows = teacherAvState.filter((a) => a.teacher_id === t.id);
         const unavailableCount = avRows.filter(
-          (a) => a.status === "UNAVAILABLE"
+          (a) => a.status === "UNAVAILABLE" || a.status === "LESSON"
         ).length;
         const undesiredCount = avRows.filter(
           (a) => a.status === "UNDESIRED"

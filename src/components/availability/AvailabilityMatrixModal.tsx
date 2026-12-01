@@ -2,11 +2,17 @@
 
 import React, { useState, useEffect } from "react";
 import { useUI } from "../ui/UIProvider";
+import {
+  type TeacherRegisteredLesson,
+  getNextTeacherAvailabilityStatus,
+  getAvailabilityStatusMeta,
+  formatCourseValidity,
+} from "@/lib/schedule/availability-helpers";
 
 export interface AvailabilityCell {
   period_id: number;
   day_of_week: string;
-  status: string; // AVAILABLE | UNDESIRED | UNAVAILABLE
+  status: string; // AVAILABLE | UNDESIRED | UNAVAILABLE | LESSON
 }
 
 export interface AvailabilityPeriodRow {
@@ -61,6 +67,9 @@ export function AvailabilityMatrixModal({
   const [days, setDays] = useState<{ code: string; label: string }[]>([]);
   const [periods, setPeriods] = useState<AvailabilityPeriodRow[]>([]);
   const [statusMap, setStatusMap] = useState<Record<string, string>>({});
+  const [registeredLessonsMap, setRegisteredLessonsMap] = useState<
+    Record<string, TeacherRegisteredLesson[]>
+  >({});
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
 
@@ -74,6 +83,7 @@ export function AvailabilityMatrixModal({
           setDays(data.days || []);
           setPeriods(data.periods || []);
           setStatusMap(data.statusMap || {});
+          setRegisteredLessonsMap(data.registeredLessonsMap || {});
           setValidFrom(data.validFrom || "");
           setValidUntil(data.validUntil || "");
         } else {
@@ -97,14 +107,12 @@ export function AvailabilityMatrixModal({
   const toggleCell = (periodId: number, dayCode: string) => {
     const key = `${periodId}_${dayCode}`;
     const current = statusMap[key] || "AVAILABLE";
-    let next = "AVAILABLE";
-    if (entityType === "teacher") {
-      if (current === "AVAILABLE") next = "UNDESIRED";
-      else if (current === "UNDESIRED") next = "UNAVAILABLE";
-      else next = "AVAILABLE";
-    } else {
-      next = current === "AVAILABLE" ? "UNAVAILABLE" : "AVAILABLE";
-    }
+    const next =
+      entityType === "teacher"
+        ? getNextTeacherAvailabilityStatus(current)
+        : current === "AVAILABLE"
+        ? "UNAVAILABLE"
+        : "AVAILABLE";
     setStatusMap((prev) => ({ ...prev, [key]: next }));
   };
 
@@ -200,7 +208,9 @@ export function AvailabilityMatrixModal({
                   </h5>
                   <small className="text-muted">
                     Clique nos horários para alternar entre Disponível
-                    {entityType === "teacher" ? ", Indesejado" : ""} e Indisponível
+                    {entityType === "teacher"
+                      ? ", Indesejado, Indisponível e Aula"
+                      : " e Indisponível"}
                   </small>
                 </div>
               </div>
@@ -246,7 +256,7 @@ export function AvailabilityMatrixModal({
                           onChange={(e) => setValidUntil(e.target.value)}
                         />
                       </div>
-                      <div className="col-md-4 d-flex gap-2 justify-content-md-end">
+                      <div className="col-md-4 d-flex flex-wrap gap-2 justify-content-md-end">
                         <span className="badge bg-success-subtle text-success border border-success-subtle p-2">
                           Disponível
                         </span>
@@ -255,6 +265,9 @@ export function AvailabilityMatrixModal({
                         </span>
                         <span className="badge bg-danger text-white p-2">
                           Indisponível
+                        </span>
+                        <span className="badge bg-primary text-white p-2">
+                          Aula
                         </span>
                       </div>
                     </div>
@@ -322,28 +335,57 @@ export function AvailabilityMatrixModal({
                                     </small>
                                   </td>
                                   {days.map((d) => {
+                                    const key = `${period.id}_${d.code}`;
                                     const st = getCellStatus(period.id, d.code);
-                                    const cls =
-                                      st === "UNAVAILABLE"
-                                        ? "unavailable"
-                                        : st === "UNDESIRED"
-                                        ? "undesired"
-                                        : "available";
-                                    const label =
-                                      st === "UNAVAILABLE"
-                                        ? "Indisponível"
-                                        : st === "UNDESIRED"
-                                        ? "Indesejado"
-                                        : "Disponível";
+                                    const { cls, label } =
+                                      getAvailabilityStatusMeta(st);
+                                    const regLessons =
+                                      entityType === "teacher"
+                                        ? registeredLessonsMap[key] || []
+                                        : [];
+                                    const tooltipText =
+                                      regLessons.length > 0
+                                        ? regLessons
+                                            .map(
+                                              (rl) =>
+                                                `${rl.subject_name} (${rl.class_name}${
+                                                  rl.course_name
+                                                    ? ` • ${rl.course_name}`
+                                                    : ""
+                                                }) — Vigência: ${formatCourseValidity(
+                                                  rl
+                                                )}`
+                                            )
+                                            .join("\n")
+                                        : undefined;
                                     return (
                                       <td key={d.code}>
                                         <div
                                           className={`availability-chip ${cls}`}
+                                          title={tooltipText}
                                           onClick={() =>
                                             toggleCell(period.id, d.code)
                                           }
                                         >
                                           <span>{label}</span>
+                                          {regLessons.map((rl, idx) => (
+                                            <div
+                                              key={idx}
+                                              className="availability-registered-lesson"
+                                            >
+                                              <small className="fw-semibold">
+                                                <i className="bi bi-journal-bookmark-fill me-1" />
+                                                {rl.subject_short_name} •{" "}
+                                                {rl.class_name}
+                                              </small>
+                                              <small>
+                                                {rl.course_name
+                                                  ? `${rl.course_name} • `
+                                                  : ""}
+                                                {formatCourseValidity(rl)}
+                                              </small>
+                                            </div>
+                                          ))}
                                         </div>
                                       </td>
                                     );

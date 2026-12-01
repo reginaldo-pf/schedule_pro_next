@@ -2,6 +2,12 @@
 
 import React, { useState } from "react";
 import { useUI } from "@/components/ui/UIProvider";
+import {
+  type TeacherRegisteredLesson,
+  getNextTeacherAvailabilityStatus,
+  getAvailabilityStatusMeta,
+  formatCourseValidity,
+} from "@/lib/schedule/availability-helpers";
 
 const SHIFT_LABELS: Record<string, string> = {
   MORNING: "Manhã",
@@ -23,6 +29,7 @@ export function TeacherPortalClient({
   initialStatusMap,
   initialValidFrom,
   initialValidUntil,
+  registeredLessonsMap = {},
 }: {
   token: string;
   teacher: {
@@ -47,6 +54,7 @@ export function TeacherPortalClient({
   initialStatusMap: Record<string, string>;
   initialValidFrom: string;
   initialValidUntil: string;
+  registeredLessonsMap?: Record<string, TeacherRegisteredLesson[]>;
 }) {
   const { startLoading, stopLoading, showToast } = useUI();
 
@@ -64,12 +72,7 @@ export function TeacherPortalClient({
   const toggleCell = (periodId: number, dayCode: string) => {
     const key = `${periodId}_${dayCode}`;
     const current = statusMap[key] || "AVAILABLE";
-    const next =
-      current === "AVAILABLE"
-        ? "UNDESIRED"
-        : current === "UNDESIRED"
-        ? "UNAVAILABLE"
-        : "AVAILABLE";
+    const next = getNextTeacherAvailabilityStatus(current);
     setStatusMap((prev) => ({ ...prev, [key]: next }));
   };
 
@@ -118,7 +121,7 @@ export function TeacherPortalClient({
                 Preferências de Horário — {project.name}
               </h4>
             </div>
-            <div className="d-flex gap-2">
+            <div className="d-flex flex-wrap gap-2">
               <span className="badge bg-success-subtle text-success border border-success-subtle p-2">
                 Disponível
               </span>
@@ -126,6 +129,7 @@ export function TeacherPortalClient({
               <span className="badge bg-danger text-white p-2">
                 Indisponível
               </span>
+              <span className="badge bg-primary text-white p-2">Aula</span>
             </div>
           </div>
         </div>
@@ -241,27 +245,53 @@ export function TeacherPortalClient({
                                 </small>
                               </td>
                               {days.map((d) => {
-                                const st =
-                                  statusMap[`${p.id}_${d.code}`] || "AVAILABLE";
-                                const cls =
-                                  st === "UNAVAILABLE"
-                                    ? "unavailable"
-                                    : st === "UNDESIRED"
-                                    ? "undesired"
-                                    : "available";
-                                const label =
-                                  st === "UNAVAILABLE"
-                                    ? "Indisponível"
-                                    : st === "UNDESIRED"
-                                    ? "Indesejado"
-                                    : "Disponível";
+                                const key = `${p.id}_${d.code}`;
+                                const st = statusMap[key] || "AVAILABLE";
+                                const { cls, label } =
+                                  getAvailabilityStatusMeta(st);
+                                const regLessons =
+                                  registeredLessonsMap[key] || [];
+                                const tooltipText =
+                                  regLessons.length > 0
+                                    ? regLessons
+                                        .map(
+                                          (rl) =>
+                                            `${rl.subject_name} (${rl.class_name}${
+                                              rl.course_name
+                                                ? ` • ${rl.course_name}`
+                                                : ""
+                                            }) — Vigência: ${formatCourseValidity(
+                                              rl
+                                            )}`
+                                        )
+                                        .join("\n")
+                                    : undefined;
                                 return (
                                   <td key={d.code}>
                                     <div
                                       className={`availability-chip ${cls}`}
+                                      title={tooltipText}
                                       onClick={() => toggleCell(p.id, d.code)}
                                     >
                                       <span>{label}</span>
+                                      {regLessons.map((rl, idx) => (
+                                        <div
+                                          key={idx}
+                                          className="availability-registered-lesson"
+                                        >
+                                          <small className="fw-semibold">
+                                            <i className="bi bi-journal-bookmark-fill me-1" />
+                                            {rl.subject_short_name} •{" "}
+                                            {rl.class_name}
+                                          </small>
+                                          <small>
+                                            {rl.course_name
+                                              ? `${rl.course_name} • `
+                                              : ""}
+                                            {formatCourseValidity(rl)}
+                                          </small>
+                                        </div>
+                                      ))}
                                     </div>
                                   </td>
                                 );

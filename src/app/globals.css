@@ -403,6 +403,16 @@ nav.app-header.navbar {
 .available { border-color: #198754; color: #198754; background: #f0fdf4; }
 .undesired { border-color: #ffc107; color: #000; background: #ffc107; }
 .unavailable { border-color: #dc3545; color: #fff; background: #dc3545; }
+.lesson { border-color: #0d6efd; color: #fff; background: #0d6efd; }
+
+.availability-registered-lesson {
+  margin-top: 4px;
+  padding-top: 3px;
+  border-top: 1px dashed currentColor;
+  width: 100%;
+  font-weight: 500;
+  line-height: 1.15;
+}
 
 .shift-row {
   background: #f8f9fa;
